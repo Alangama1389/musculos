@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Grupos musculares - Pizarrón interactivo</title>
+  <style>
+    :root{
+      --bg:#0e0f12;
+      --card:#14161b;
+      --muted:#aeb6c2;
+      --text:#f2f4f7;
+      --stroke:#2a2f3a;
+      --accent:#f7c948; /* amarillo TT-friendly */
+      --zone:#b84a4a;   /* rojo músculo */
+      --zoneHover:#e06a6a;
+      --zoneSelected:#ff9f43;
+      --radius:18px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: radial-gradient(1200px 800px at 50% -10%, #1b2030 0%, var(--bg) 55%);
+      color:var(--text);
+    }
+    .wrap{
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 24px 16px 40px;
+      display: grid;
+      gap: 16px;
+    }
+    header{
+      display:flex;
+      align-items:flex-end;
+      justify-content:space-between;
+      gap:12px;
+      flex-wrap:wrap;
+    }
+    h1{
+      margin:0;
+      font-size: clamp(22px, 3vw, 36px);
+      letter-spacing: .5px;
+    }
+    .sub{
+      color:var(--muted);
+      font-size: 13px;
+      margin-top:6px;
+    }
+    .panel{
+      background: rgba(20,22,27,.9);
+      border: 1px solid var(--stroke);
+      border-radius: var(--radius);
+      padding: 14px;
+      backdrop-filter: blur(6px);
+    }
+    .grid{
+      display:grid;
+      grid-template-columns: 1.4fr .9fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 880px){
+      .grid{ grid-template-columns: 1fr; }
+    }
+
+    .toolbar{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      align-items:center;
+      justify-content:space-between;
+      margin-top: 10px;
+    }
+    .toggle{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+    button{
+      border: 1px solid var(--stroke);
+      background: #0f1218;
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 12px;
+      cursor:pointer;
+      font-weight: 600;
+      transition: .15s transform, .15s background, .15s border-color;
+    }
+    button:hover{ transform: translateY(-1px); border-color:#3b4250; }
+    button.active{
+      background: rgba(247,201,72,.12);
+      border-color: rgba(247,201,72,.45);
+      box-shadow: 0 0 0 2px rgba(247,201,72,.08) inset;
+    }
+    button.secondary{
+      background:#0b0d12;
+      color:var(--muted);
+    }
+
+    /* --- SVG board --- */
+    .board{
+      padding: 16px;
+    }
+    .svgWrap{
+      width:100%;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      overflow:hidden;
+    }
+    svg{
+      width:min(520px, 100%);
+      height:auto;
+    }
+    .silhouette{
+      fill:#0b0d12;
+      stroke: var(--stroke);
+      stroke-width:2;
+    }
+    .zone{
+      fill: rgba(184,74,74,.65);
+      stroke: rgba(255,255,255,.08);
+      stroke-width: 1;
+      cursor:pointer;
+      transition: .12s fill, .12s opacity, .12s transform;
+      transform-origin: center;
+      outline:none;
+    }
+    .zone:hover{ fill: rgba(224,106,106,.82); }
+    .zone.selected{ fill: rgba(255,159,67,.92); }
+    .zone.disabled{
+      opacity:.12;
+      cursor:not-allowed;
+      pointer-events:none;
+    }
+
+    /* Info */
+    .info h2{
+      margin:0 0 6px;
+      font-size: 18px;
+    }
+    .badge{
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--stroke);
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .dot{
+      width:10px; height:10px; border-radius:999px;
+      background: var(--accent);
+    }
+    ul{
+      margin: 10px 0 0 18px;
+      color: var(--text);
+      line-height: 1.35;
+    }
+    .muted{ color:var(--muted); }
+    .hint{
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .divider{
+      height:1px;
+      background: var(--stroke);
+      margin: 12px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Grupos musculares</h1>
+        <div class="sub">Pizarrón interactivo básico (SVG clicable, sin librerías)</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Board -->
+      <section class="panel board" aria-label="Pizarrón interactivo">
+        <div class="toolbar">
+          <div class="toggle" role="tablist" aria-label="Selector de tren">
+            <button id="btnSuperior" class="active" role="tab" aria-selected="true">Tren Superior</button>
+            <button id="btnInferior" role="tab" aria-selected="false">Tren Inferior</button>
+          </div>
+          <button id="btnClear" class="secondary" aria-label="Limpiar selección">Limpiar selección</button>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="svgWrap">
+          <!--
+            SVG simplificado (no anatómico realista).
+            Zonas clicables por grupos musculares.
+          -->
+          <svg viewBox="0 0 520 760" role="img" aria-label="Cuerpo humano interactivo">
+            <!-- Silueta frontal simple -->
+            <path class="silhouette" d="
+              M260 60
+              C230 60, 210 78, 205 104
+              C190 116, 170 142, 170 168
+              C170 200, 190 218, 204 234
+              C210 242, 214 250, 214 260
+              L214 310
+              C214 352, 195 380, 190 410
+              C184 445, 186 480, 195 515
+              C206 556, 222 598, 228 635
+              C233 668, 232 700, 226 728
+              L250 728
+              C256 706, 257 682, 260 660
+              C263 682, 264 706, 270 728
+              L294 728
+              C288 700, 287 668, 292 635
+              C298 598, 314 556, 325 515
+              C334 480, 336 445, 330 410
+              C325 380, 306 352, 306 310
+              L306 260
+              C306 250, 310 242, 316 234
+              C330 218, 350 200, 350 168
+              C350 142, 330 116, 315 104
+              C310 78, 290 60, 260 60
+              Z" />
+
+            <!-- ===== ZONAS: TREN SUPERIOR ===== -->
+            <!-- Pecho -->
+            <path class="zone zone-superior" id="zone-pecho" data-key="pecho"
+              d="M230 168 C242 150, 278 150, 290 168 C292 190, 274 210, 260 210 C246 210, 228 190, 230 168 Z"
+              tabindex="0" aria-label="Pecho (pectorales)" />
+
+            <!-- Hombros (2) -->
+            <ellipse class="zone zone-superior" id="zone-hombro-izq" data-key="hombros"
+              cx="205" cy="162" rx="22" ry="18"
+              tabindex="0" aria-label="Hombro izquierdo (deltoides)" />
+            <ellipse class="zone zone-superior" id="zone-hombro-der" data-key="hombros"
+              cx="315" cy="162" rx="22" ry="18"
+              tabindex="0" aria-label="Hombro derecho (deltoides)" />
+
+            <!-- Bíceps (2) -->
+            <rect class="zone zone-superior" id="zone-biceps-izq" data-key="biceps"
+              x="175" y="200" width="28" height="55" rx="14"
+              tabindex="0" aria-label="Bíceps izquierdo" />
+            <rect class="zone zone-superior" id="zone-biceps-der" data-key="biceps"
+              x="317" y="200" width="28" height="55" rx="14"
+              tabindex="0" aria-label="Bíceps derecho" />
+
+            <!-- Tríceps (2) -->
+            <rect class="zone zone-superior" id="zone-triceps-izq" data-key="triceps"
+              x="150" y="220" width="22" height="58" rx="11"
+              tabindex="0" aria-label="Tríceps izquierdo" />
+            <rect class="zone zone-superior" id="zone-triceps-der" data-key="triceps"
+              x="348" y="220" width="22" height="58" rx="11"
+              tabindex="0" aria-label="Tríceps derecho" />
+
+            <!-- Espalda alta (representación como “placa” superior; en frontal solo lo simulamos) -->
+            <path class="zone zone-superior" id="zone-espalda-alta" data-key="espalda_alta"
+              d="M238 120 C250 108, 270 108, 282 120 C290 140, 288 155, 260 160 C232 155, 230 140, 238 120 Z"
+              tabindex="0" aria-label="Espalda alta (representación)" />
+
+            <!-- ===== ZONAS: TREN INFERIOR ===== -->
+            <!-- Glúteos -->
+            <path class="zone zone-inferior" id="zone-gluteos" data-key="gluteos"
+              d="M220 360 C235 340, 285 340, 300 360 C305 392, 290 420, 260 420 C230 420, 215 392, 220 360 Z"
+              tabindex="0" aria-label="Glúteos" />
+
+            <!-- Cuádriceps (2) -->
+            <rect class="zone zone-inferior" id="zone-cuadriceps-izq" data-key="cuadriceps"
+              x="220" y="430" width="35" height="95" rx="16"
+              tabindex="0" aria-label="Cuádriceps izquierdo" />
+            <rect class="zone zone-inferior" id="zone-cuadriceps-der" data-key="cuadriceps"
+              x="265" y="430" width="35" height="95" rx="16"
+              tabindex="0" aria-label="Cuádriceps derecho" />
+
+            <!-- Isquiotibiales (2) -->
+            <rect class="zone zone-inferior" id="zone-isquio-izq" data-key="isquiotibiales"
+              x="215" y="525" width="38" height="82" rx="16"
+              tabindex="0" aria-label="Isquiotibiales izquierdo" />
+            <rect class="zone zone-inferior" id="zone-isquio-der" data-key="isquiotibiales"
+              x="267" y="525" width="38" height="82" rx="16"
+              tabindex="0" aria-label="Isquiotibiales derecho" />
+
+            <!-- Pantorrilla (2) -->
+            <ellipse class="zone zone-inferior" id="zone-pantorrilla-izq" data-key="pantorrilla"
+              cx="235" cy="645" rx="20" ry="34"
+              tabindex="0" aria-label="Pantorrilla izquierda" />
+            <ellipse class="zone zone-inferior" id="zone-pantorrilla-der" data-key="pantorrilla"
+              cx="285" cy="645" rx="20" ry="34"
+              tabindex="0" aria-label="Pantorrilla derecha" />
+          </svg>
+        </div>
+
+        <div class="hint">Tip: esto es un “wireframe” interactivo. Luego puedes reemplazar las zonas por shapes más precisos o por un mapa de imagen (image-map).</div>
+      </section>
+
+      <!-- Info -->
+      <aside class="panel info" aria-label="Información del músculo seleccionado">
+        <div class="badge"><span class="dot"></span><span id="trainLabel">Tren Superior</span></div>
+        <h2 id="muscleTitle">Selecciona una zona</h2>
+        <p id="muscleDesc" class="muted">Haz clic sobre un grupo muscular para ver detalles.</p>
+
+        <ul id="muscleBullets" class="muted" style="display:none;">
+          <li><strong>Función:</strong> <span id="muscleFunction"></span></li>
+          <li><strong>Ejemplo:</strong> <span id="muscleExample"></span></li>
+        </ul>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // === DATA editable (placeholder) ===
+    const MUSCLES = {
+      hombros: {
+        name: "Hombros (Deltoides)",
+        function: "Elevar y estabilizar el brazo; abducción y rotación.",
+        example: "Elevaciones laterales / Press militar."
+      },
+      pecho: {
+        name: "Pecho (Pectorales)",
+        function: "Empuje horizontal; aducción del brazo.",
+        example: "Press de banca / Flexiones."
+      },
+      biceps: {
+        name: "Bíceps",
+        function: "Flexión del codo y supinación del antebrazo.",
+        example: "Curl con mancuernas / Curl en banda."
+      },
+      triceps: {
+        name: "Tríceps",
+        function: "Extensión del codo; soporte en empujes.",
+        example: "Fondos / Extensión de tríceps."
+      },
+      espalda_alta: {
+        name: "Espalda alta",
+        function: "Estabilidad escapular; tracción y postura.",
+        example: "Remo / Face pulls."
+      },
+      cuadriceps: {
+        name: "Cuádriceps",
+        function: "Extensión de rodilla; soporte en sentadillas.",
+        example: "Sentadilla / Step-up."
+      },
+      isquiotibiales: {
+        name: "Isquiotibiales",
+        function: "Flexión de rodilla y extensión de cadera.",
+        example: "Peso muerto rumano / Curl femoral."
+      },
+      gluteos: {
+        name: "Glúteos",
+        function: "Extensión y estabilidad de cadera; potencia.",
+        example: "Hip thrust / Puentes."
+      },
+      pantorrilla: {
+        name: "Pantorrilla",
+        function: "Flexión plantar; soporte al caminar/correr.",
+        example: "Elevación de talones / Saltitos controlados."
+      }
+    };
+
+    // === STATE ===
+    let currentTrain = "superior"; // 'superior' | 'inferior'
+    let selectedKey = null;
+
+    // === ELEMENTS ===
+    const btnSuperior = document.getElementById("btnSuperior");
+    const btnInferior = document.getElementById("btnInferior");
+    const btnClear = document.getElementById("btnClear");
+    const trainLabel = document.getElementById("trainLabel");
+
+    const title = document.getElementById("muscleTitle");
+    const desc = document.getElementById("muscleDesc");
+    const bullets = document.getElementById("muscleBullets");
+    const fn = document.getElementById("muscleFunction");
+    const ex = document.getElementById("muscleExample");
+
+    const zonesSuperior = Array.from(document.querySelectorAll(".zone-superior"));
+    const zonesInferior = Array.from(document.querySelectorAll(".zone-inferior"));
+    const allZones = Array.from(document.querySelectorAll(".zone"));
+
+    // === HELPERS ===
+    function setTrain(train){
+      currentTrain = train;
+      trainLabel.textContent = train === "superior" ? "Tren Superior" : "Tren Inferior";
+
+      // Toggle buttons
+      btnSuperior.classList.toggle("active", train === "superior");
+      btnInferior.classList.toggle("active", train === "inferior");
+      btnSuperior.setAttribute("aria-selected", train === "superior");
+      btnInferior.setAttribute("aria-selected", train === "inferior");
+
+      // Enable/disable zones by train
+      zonesSuperior.forEach(z => z.classList.toggle("disabled", train !== "superior"));
+      zonesInferior.forEach(z => z.classList.toggle("disabled", train !== "inferior"));
+
+      // Clear selection when changing train (simple + claro)
+      clearSelection();
+    }
+
+    function clearSelection(){
+      selectedKey = null;
+      allZones.forEach(z => z.classList.remove("selected"));
+      title.textContent = "Selecciona una zona";
+      desc.textContent = "Haz clic sobre un grupo muscular para ver detalles.";
+      bullets.style.display = "none";
+    }
+
+    function selectMuscle(key, zoneEl){
+      selectedKey = key;
+      allZones.forEach(z => z.classList.remove("selected"));
+      zoneEl.classList.add("selected");
+
+      const data = MUSCLES[key];
+      title.textContent = data?.name ?? "Zona";
+      desc.textContent = "";
+      bullets.style.display = "block";
+      fn.textContent = data?.function ?? "—";
+      ex.textContent = data?.example ?? "—";
+    }
+
+    // === EVENTS ===
+    btnSuperior.addEventListener("click", () => setTrain("superior"));
+    btnInferior.addEventListener("click", () => setTrain("inferior"));
+    btnClear.addEventListener("click", clearSelection);
+
+    allZones.forEach(zone => {
+      const key = zone.dataset.key;
+
+      // Click
+      zone.addEventListener("click", () => selectMuscle(key, zone));
+
+      // Keyboard accessibility (Enter/Space)
+      zone.addEventListener("keydown", (e) => {
+        if(e.key === "Enter" || e.key === " "){
+          e.preventDefault();
+          selectMuscle(key, zone);
+        }
+      });
+    });
+
+    // Init
+    setTrain("superior");
+  </script>
+</body>
+</html>
